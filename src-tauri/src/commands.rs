@@ -191,3 +191,45 @@ pub async fn sync_supabase(
 ) -> Result<SyncResult, String> {
     supabase::sync(&db, &integrations).await
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::db::{Database, SetActiveProfileInput, SetIntegrationSettingsInput};
+
+    #[test]
+    fn ipc_responses_never_serialize_raw_secrets() {
+        let db = Database::open_in_memory().unwrap();
+        let profile = db
+            .set_active_profile(SetActiveProfileInput {
+                author_id: "cs-1".to_string(),
+                author_name: "Ana".to_string(),
+                token: Some("super-secret-profile-token".to_string()),
+                clear_token: false,
+            })
+            .unwrap();
+        let profile_json = serde_json::to_string(&profile).unwrap();
+        assert!(!profile_json.contains("super-secret-profile-token"));
+        assert!(!profile_json.contains("\"token\""));
+
+        let settings = db
+            .set_integration_settings(SetIntegrationSettingsInput {
+                pipedrive_api_base: Some("https://api.pipedrive.com/v1".to_string()),
+                pipedrive_api_token: Some("pd-secret-123".to_string()),
+                clear_pipedrive_token: false,
+                n8n_webhook_url: Some("https://n8n.example.com/hook".to_string()),
+                n8n_webhook_secret: Some("n8n-secret-456".to_string()),
+                clear_n8n_secret: false,
+                supabase_url: Some("https://proj.supabase.co".to_string()),
+                supabase_anon_key: Some("supa-secret-789".to_string()),
+                clear_supabase_key: false,
+            })
+            .unwrap();
+        let settings_json = serde_json::to_string(&settings).unwrap();
+        assert!(!settings_json.contains("pd-secret-123"));
+        assert!(!settings_json.contains("n8n-secret-456"));
+        assert!(!settings_json.contains("supa-secret-789"));
+        assert!(!settings_json.contains("pipedriveApiToken"));
+        assert!(!settings_json.contains("n8nWebhookSecret"));
+        assert!(!settings_json.contains("supabaseAnonKey"));
+    }
+}
